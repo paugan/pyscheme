@@ -20,6 +20,7 @@ OPEN_CURLY_BRACE = 16
 CLOSE_CURLY_BRACE = 17
 BOOLEAN_LITERAL = 18
 CHAR_CONST = 19
+HASH = 20
 
 class Node(ABC):
     def __init__(self, ntype: int, value: Any):
@@ -186,3 +187,12 @@ class CharConst(Node):
     @override
     def __str__(self) -> str:
         return '(char const)'
+
+class Hash(Node):
+    def __init__(self):
+        super().__init__(HASH, None)
+
+    @override
+    def __str__(self) -> str:
+        return '(hash)'
+ 

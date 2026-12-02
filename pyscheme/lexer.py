@@ -30,7 +30,8 @@ from pyscheme.node import (
     OpenCurlyBrace,
     CloseCurlyBrace,
     BooleanLiteral,
-    CharConst
+    CharConst,
+    Hash
 )
 
 class Lexer:
@@ -96,6 +97,9 @@ class Lexer:
                     self._advance()
                     self._match_character_constant()
                     continue
+
+                self._match_hash()
+                continue
 
             if self._current() == ';':
                 self._advance()
@@ -464,3 +468,7 @@ class Lexer:
         buf = preserved_map[buf] if buf in preserved else buf
 
         self._tokens.append(CharConst(buf))
+
+    def _match_hash(self) -> None:
+        self._tokens.append(Hash())
+        self._advance()

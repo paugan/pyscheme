@@ -30,6 +30,8 @@ lexer = Lexer('''
 (display #\\alarm)
 (display #\\newline)
 (display #\\tab)
+(display #(0 (2 2 2 2) "Anna"))
+(display #u8(1 2 3 4))
 ''')
 
 lexer.lex()
