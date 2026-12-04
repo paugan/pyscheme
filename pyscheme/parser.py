@@ -1,27 +1,33 @@
+from collections import deque
 from typing import List, Optional
 
 from pyscheme.ast import (
     Ast,
-    Root
+    Root,
+    ProcOrMacroCall,
+    Pair,
+    List
 )
 
 from pyscheme.node import (
-    Node
+    Node,
     OPEN_PARENTHESIS as NODE_OPAREN,
     CLOSE_PARENTHESIS as NODE_CPAREN,
+    IDENTIFIER as NODE_IDENT,
     APOSTROPHE as NODE_APOS,
+    NUMBER_LITERAL as NODE_NUMBER_LITERAL,
+    STRING_LITERAL as NODE_STRING_LITERAL
 )
-
-# (+ 1 2)
 
 class Parser:
     def __init__(self, tokens: List[Node]):
         self._pos: int = 0
         self._tokens: List[Node] = tokens
-        self._ast = Root()
+        self._root: Ast = Root()
 
-    def ast(self) -> Ast:
-        return self._ast
+    @property
+    def root(self) -> Ast:
+        return self._root
 
     def parse(self) -> None:
         while True:
@@ -29,7 +35,12 @@ class Parser:
                 break
 
             if self._current().ntype() == NODE_OPAREN:
-                self._parse_macro_or_proc_call()
+                self._root.add(self._parse_macro_or_proc_call())
+                continue
+
+            if self._current().ntype() == NODE_APOS and \
+                (self._peek() != None and self._peek().ntype() == NODE_OPAREN):
+                self._root.add(self._parse_list())
                 continue
 
             self._advance()
@@ -49,7 +60,7 @@ class Parser:
     def _advance(self) -> None:
         self._pos += 1
 
-    def _parse_macro_or_proc_call(self) -> None:
+    def _parse_macro_or_proc_call(self) -> Ast | None:
         start = self._current().ntype()
         ntok = self._peek()
 
@@ -60,16 +71,73 @@ class Parser:
 
         self._advance()
 
+        pcall = ProcOrMacroCall()
+
+        if self._current().ntype() == NODE_IDENT:
+            pcall.value = self._current().value()
+            self._advance()
+        elif self._current().ntype() == NODE_OPAREN:
+            pcall.value = self._parse_macro_or_proc_call()
+
         while True:
             if self._is_eot() or \
                 self._current().ntype() == NODE_CPAREN:
+                self._advance()
                 break
 
             if self._current().ntype() == NODE_OPAREN:
-                self._parse_macro_or_proc_call()
+                pcall.add(self._parse_macro_or_proc_call())
                 continue
 
             if self._current().ntype() == NODE_APOS and \
                 (self._peek() != None and self._peek().ntype() == NODE_OPAREN):
-                self._parse_list()
+                self._advance()
+                pcall.add(self._parse_list())
                 continue
+
+            if self._current().ntype() == NODE_STRING_LITERAL or \
+                self._current().ntype() == NODE_NUMBER_LITERAL or \
+                self._current().ntype() == NODE_IDENT:
+                pcall.add(self._current().value())
+                self._advance()
+                continue
+
+            self._advance()
+
+        return pcall
+
+    def _parse_list(self) -> Ast:
+        start = self._current().ntype()
+        ntok = self._peek()
+
+        if ntok != None and ntok.ntype() == NODE_CPAREN:
+            self._advance()
+            self._advance()
+            return List([])
+
+        self._advance()
+
+        plist = []
+
+        while True:
+            if self._is_eot() or \
+                self._current().ntype() == NODE_CPAREN:
+                self._advance()
+                break
+
+            if self._current().ntype() == NODE_APOS and \
+                (self._peek() != None and self._peek().ntype() == NODE_OPAREN):
+                self._advance()
+                plist.append(self._parse_list())
+                continue
+
+            if self._current().ntype() == NODE_STRING_LITERAL or \
+                self._current().ntype() == NODE_NUMBER_LITERAL or \
+                self._current().ntype() == NODE_IDENT:
+                plist.append(self._current().value())
+                self._advance()
+                continue
+
+            self._advance()
+
+        return List(plist)
