@@ -15,3 +15,9 @@ class UnterminatedBlockCommentError(BaseException):
 
 class InvalidCharacterConstantError(BaseException):
     pass
+
+class MalformedCollectionError(BaseException):
+    pass
+
+class MalformedBytevectorError(BaseException):
+    pass

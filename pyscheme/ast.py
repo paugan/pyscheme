@@ -6,6 +6,8 @@ ROOT = 1
 PROC_OR_MACRO_CALL = 2
 PAIR = 3
 LIST = 4
+VECTOR = 5
+BYTEVECTOR = 6
 
 class Ast(ABC):
     def __init__(self, ntype: int, value: Any = None):
@@ -79,8 +81,17 @@ class Collection(Ast):
 
             return x.listify() if isinstance(x, Ast) else None
 
+        if self.ntype == LIST:
+            tbuf = 'list'
+        elif self.ntype == PAIR:
+            tbuf = 'pair'
+        elif self.ntype == VECTOR:
+            tbuf = 'vector'
+        elif self.ntype == BYTEVECTOR:
+            tbuf = 'bytevector'
+
         return [
-            'list' if self.ntype == LIST else 'pair',
+            tbuf,
             deque(map(lambda x: lfunc(x), self.value))
         ]
 
@@ -99,3 +110,19 @@ class List(Collection):
     @override
     def __str__(self) -> str:
         return '(list)'
+
+class Vector(Collection):
+    def __init__(self, value: list):
+        super().__init__(VECTOR, value)
+
+    @override
+    def __str__(self) -> str:
+        return '(vector)'
+
+class Bytevector(Collection):
+    def __init__(self, value: list):
+        super().__init__(BYTEVECTOR, value)
+
+    @override
+    def __str__(self) -> str:
+        return '(bytevector)'

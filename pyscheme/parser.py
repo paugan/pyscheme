@@ -1,12 +1,20 @@
 from collections import deque
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from pyscheme.ast import (
     Ast,
+    Collection,
     Root,
     ProcOrMacroCall,
     Pair,
-    List
+    List,
+    Vector,
+    Bytevector
+)
+
+from pyscheme.error import (
+    MalformedBytevectorError,
+    MalformedCollectionError
 )
 
 from pyscheme.node import (
@@ -16,7 +24,9 @@ from pyscheme.node import (
     IDENTIFIER as NODE_IDENT,
     APOSTROPHE as NODE_APOS,
     NUMBER_LITERAL as NODE_NUMBER_LITERAL,
-    STRING_LITERAL as NODE_STRING_LITERAL
+    STRING_LITERAL as NODE_STRING_LITERAL,
+    HASH as NODE_HASH,
+    CHAR_CONST as NODE_CHAR_CONST
 )
 
 class Parser:
@@ -40,8 +50,29 @@ class Parser:
 
             if self._current().ntype() == NODE_APOS and \
                 (self._peek() != None and self._peek().ntype() == NODE_OPAREN):
+                self._advance()
                 self._root.add(self._parse_list())
                 continue
+
+            if self._current().ntype() == NODE_HASH:
+                if self._peek() != None and \
+                    self._peek().ntype() == NODE_OPAREN:
+                    self._advance()
+                    self._root.add(self._parse_vector())
+                    continue
+
+                if self._peek() != None and \
+                    self._peek().ntype() == NODE_IDENT and \
+                    self._peek().value() == 'u8':
+                    self._advance()
+
+                    if self._peek() != None and \
+                        self._peek().ntype() == NODE_OPAREN:
+                        self._advance()
+                        self._root.add(self._parse_bytevector())
+                        continue
+                    else:
+                        raise MalformedBytevectorError('invalid bytevector decl syntax')
 
             self._advance()
 
@@ -95,6 +126,28 @@ class Parser:
                 pcall.add(self._parse_list())
                 continue
 
+            if self._current().ntype() == NODE_HASH:
+                if self._peek() != None and \
+                    self._peek().ntype() == NODE_OPAREN:
+                    self._advance()
+                    pcall.add(self._parse_vector())
+                    continue
+
+                if self._peek() != None and \
+                    self._peek().ntype() == NODE_IDENT and \
+                    self._peek().value() == 'u8':
+                    self._advance()
+
+                    if self._peek() != None and \
+                        self._peek().ntype() == NODE_OPAREN:
+                        self._advance()
+                        pcall.add(self._parse_bytevector())
+                        continue
+                    else:
+                        raise MalformedBytevectorError(
+                            'invalid bytevector decl syntax'
+                        )
+
             if self._current().ntype() == NODE_STRING_LITERAL or \
                 self._current().ntype() == NODE_NUMBER_LITERAL or \
                 self._current().ntype() == NODE_IDENT:
@@ -106,8 +159,7 @@ class Parser:
 
         return pcall
 
-    def _parse_list(self) -> Ast:
-        start = self._current().ntype()
+    def _parse_list(self) -> Collection:
         ntok = self._peek()
 
         if ntok != None and ntok.ntype() == NODE_CPAREN:
@@ -131,6 +183,28 @@ class Parser:
                 plist.append(self._parse_list())
                 continue
 
+            if self._current().ntype() == NODE_HASH:
+                if self._peek() != None and \
+                    self._peek().ntype() == NODE_OPAREN:
+                    self._advance()
+                    plist.append(self._parse_vector())
+                    continue
+
+                if self._peek() != None and \
+                    self._peek().ntype() == NODE_IDENT and \
+                    self._peek().value() == 'u8':
+                    self._advance()
+
+                    if self._peek() != None and \
+                        self._peek().ntype() == NODE_OPAREN:
+                        self._advance()
+                        plist.append(self._parse_bytevector())
+                        continue
+                    else:
+                        raise MalformedBytevectorError(
+                            'invalid bytevector decl syntax'
+                        )
+
             if self._current().ntype() == NODE_STRING_LITERAL or \
                 self._current().ntype() == NODE_NUMBER_LITERAL or \
                 self._current().ntype() == NODE_IDENT:
@@ -140,4 +214,113 @@ class Parser:
 
             self._advance()
 
+        def _is_all_dots(buf: Any) -> bool:
+            if type(buf) != str:
+                return False
+
+            return buf == '.' * len(buf) and len(buf) > 0
+
+        if (len(plist) == 3 and _is_all_dots(plist[1])) or \
+            (len(plist) > 3 and _is_all_dots(plist[-2])):
+            return Pair(plist)
+
+        if _is_all_dots(plist[0]) or _is_all_dots(plist[-1]):
+            return List(plist)
+
+        for el in plist:
+            if _is_all_dots(el):
+                raise MalformedCollectionError('Incomplete pair form')
+
         return List(plist)
+
+    def _parse_vector(self) -> Collection:
+        ntok = self._peek()
+
+        if ntok != None and ntok.ntype() == NODE_CPAREN:
+            self._advance()
+            self._advance()
+            return Vector([])
+
+        self._advance()
+
+        plist = []
+
+        while True:
+            if self._current().ntype() == NODE_CPAREN:
+                self._advance()
+                break
+
+            if self._current().ntype() == NODE_OPAREN:
+                plist.append(self._parse_list())
+                continue
+
+            if self._current().ntype() == NODE_APOS and \
+                (self._peek() != None and self._peek().ntype() == NODE_OPAREN):
+                self._advance()
+                plist.append(self._parse_list())
+                continue
+
+            if self._current().ntype() == NODE_HASH:
+                if self._peek() != None and \
+                    self._peek().ntype() == NODE_OPAREN:
+                    self._advance()
+                    plist.append(self._parse_vector())
+                    continue
+
+                if self._peek() != None and \
+                    self._peek().ntype() == NODE_IDENT and \
+                    self._peek().value() == 'u8':
+                    self._advance()
+
+                    if self._peek() != None and \
+                        self._peek().ntype() == NODE_OPAREN:
+                        self._advance()
+                        plist.append(self._parse_bytevector())
+                        continue
+                    else:
+                        raise MalformedBytevectorError(
+                            'invalid bytevector decl syntax'
+                        )
+
+            if self._current().ntype() == NODE_STRING_LITERAL or \
+                self._current().ntype() == NODE_NUMBER_LITERAL or \
+                self._current().ntype() == NODE_IDENT or \
+                self._current().ntype() == NODE_CHAR_CONST:
+                plist.append(self._current().value())
+                self._advance()
+                continue
+
+            self._advance()
+
+        return Vector(plist)
+
+    def _parse_bytevector(self) -> Collection:
+        ntok = self._peek()
+
+        if ntok != None and ntok.ntype() == NODE_CPAREN:
+            self._advance()
+            self._advance()
+            return Bytevector([])
+
+        self._advance()
+
+        plist = []
+
+        while True:
+            if self._current().ntype() == NODE_CPAREN:
+                self._advance()
+                break
+
+            ntype = self._current().ntype()
+            value = self._current().value()
+
+            if ntype != NODE_NUMBER_LITERAL or \
+                type(value) != int or (type(value) == int and value > 255):
+                raise MalformedBytevectorError(
+                    'bvec value must be a 8-bit unsigned integer'
+                )
+
+            plist.append(value)
+            self._advance()
+
+        return Bytevector(plist)
