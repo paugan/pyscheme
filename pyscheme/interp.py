@@ -20,3 +20,9 @@ class Interp:
                 return self.flist['+'](self, elem)
             case '-':
                 return self.flist['-'](self, elem)
+            case '*':
+                return self.flist['*'](self, elem)
+            case '/':
+                return self.flist['/'](self, elem)
+            case '=':
+                return self.flist['='](self, elem)

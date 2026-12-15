@@ -195,4 +195,3 @@ class Hash(Node):
     @override
     def __str__(self) -> str:
         return '(hash)'
- 
