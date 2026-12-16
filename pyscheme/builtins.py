@@ -3,9 +3,9 @@ import sys
 from pyscheme.error import RuntimeError as CoreRuntimeError
 
 bproc = [
-    'display', 'newline',
-    '+', '-',
-    '*', '/'
+    'display', 'newline', '+',
+    '-', '*', '/',
+    '='
 ]
 
 bmacro = ['define']
