@@ -2,7 +2,6 @@ import sys
 import struct
 
 from abc import ABC
-from fractions import Fraction
 from typing import Any, override
 from pyscheme.error import RuntimeError as CoreRuntimeError
 
@@ -14,12 +13,6 @@ bproc = [
 
 bmacro = ['define']
 
-def _gcd(a: int, b: int) -> int:
-    while b:
-        a, b = b, a % b
-
-    return a
-
 # IEEE 754 layout for double
 #
 # - sign: 1 bit
@@ -30,6 +23,12 @@ def _gcd(a: int, b: int) -> int:
 # in the mantissa that is not stored. for subnormal numbers,
 # biased exponent is 0 and there is no implicit 1.
 def _ieee754_fte(val: float) -> (int, int):
+    def _gcd(a: int, b: int) -> int:
+        while b:
+            a, b = b, a % b
+
+        return a
+
     if val == float('inf') or val == float('-inf'):
         raise OverflowError('inf has no exact fraction')
 
@@ -249,10 +248,6 @@ def _pyscheme_def_slash(interp: Interp, args: list) -> int | float:
         if tmp == 0:
             raise CoreRuntimeError('division by zero.')
 
-        '''frac = Fraction() \
-            .from_float(result / tmp) \
-            .limit_denominator()'''
-
         frac = _ieee754_ldff(result / tmp)
 
         return _pyscheme_tf_out(
@@ -277,10 +272,6 @@ def _pyscheme_def_slash(interp: Interp, args: list) -> int | float:
             raise CoreRuntimeError('division by zero.')
 
         result /= args[1][i]
-
-    '''frac = Fraction \
-        .from_float(result) \
-        .limit_denominator()'''
 
     frac = _ieee754_ldff(result)
 
