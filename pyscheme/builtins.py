@@ -1,5 +1,8 @@
 import sys
 
+from abc import ABC
+from fractions import Fraction
+from typing import Any, override
 from pyscheme.error import RuntimeError as CoreRuntimeError
 
 bproc = [
@@ -9,6 +12,76 @@ bproc = [
 ]
 
 bmacro = ['define']
+
+class Output(ABC):
+    def __init__(self, val: Any):
+        self._val = val
+
+    @property
+    def val(self) -> Any:
+        return self._val
+
+    def __str__(self) -> str:
+        pass
+
+class Boolean(Output):
+    @override
+    def __str__(self) -> str:
+        return '#t' if self.val else '#f'
+
+class ExactNumber(Output):
+    def __init__(self, num: int, den: int):
+        super().__init__(num / den)
+        self._num = num
+        self._den = den
+
+    @property
+    def num(self) -> int:
+        return self._num
+
+    @property
+    def den(self) -> int:
+        return self._den
+
+    def _normalize(self) -> str:
+        if self.den % self.num == 0:
+            return '%d/%d' % (1, int(self.den / self.num))
+
+        return '%d/%d' % (self.num, self.den)
+
+    @override
+    def __str__(self) -> str:
+        return self._normalize()
+
+class InexactNumber(Output):
+    @override
+    def __str__(self) -> str:
+        return str(self.val)
+
+def _pyscheme_tf_out(*args, **kwargs) -> Output:
+    def _check_types(elts: list, ltypes: [type]) -> bool:
+        ret = True
+
+        for el in elts:
+            ret = type(el) in ltypes
+
+            if ret == False:
+                break
+
+        return ret
+
+    if type(args[0]) == bool:
+        return Boolean(args[0])
+    elif len(args) > 0 and _check_types(args, [int, float]) == True:
+        if 'exact' in kwargs and type(kwargs['exact']) == bool:
+            if kwargs['exact']:
+                return ExactNumber(args[0], args[1])
+            else:
+                return InexactNumber(args[0])
+        else:
+            return InexactNumber(args[0])
+
+    return None
 
 def _pyscheme_def_display(interp: Interp, args: list) -> None:
     if len(args[1]) != 1:
@@ -24,7 +97,10 @@ def _pyscheme_def_display(interp: Interp, args: list) -> None:
         elif result in bmacro:
             result = '(macro: \'%s\')' % result
 
-    sys.stdout.write(str(result))
+    fform = _pyscheme_tf_out(result)
+    fform = result if fform == None else fform
+
+    sys.stdout.write(str(fform))
 
 def _pyscheme_def_newline(interp: Interp, args: list) -> None:
     if len(args[1]) != 0:
@@ -101,7 +177,15 @@ def _pyscheme_def_slash(interp: Interp, args: list) -> int | float:
         if tmp == 0:
             raise CoreRuntimeError('division by zero.')
 
-        return result / tmp
+        frac = Fraction() \
+            .from_float(result / tmp) \
+            .limit_denominator()
+
+        return _pyscheme_tf_out(
+            frac.numerator,
+            frac.denominator,
+            exact=True
+        )
 
     for i in range(len(args[1])):
         if i == 0:
@@ -120,7 +204,15 @@ def _pyscheme_def_slash(interp: Interp, args: list) -> int | float:
 
         result /= args[1][i]
 
-    return result
+    frac = Fraction \
+        .from_float(result) \
+        .limit_denominator()
+
+    return _pyscheme_tf_out(
+        frac.numerator,
+        frac.denominator,
+        exact=True
+    )
 
 def _pyscheme_def_pred_equal(interp: Interp, args: list) -> bool:
     result = True
