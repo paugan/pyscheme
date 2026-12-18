@@ -248,13 +248,8 @@ def _pyscheme_def_slash(interp: Interp, args: list) -> int | float:
         if tmp == 0:
             raise CoreRuntimeError('division by zero.')
 
-        frac = _ieee754_ldff(result / tmp)
-
-        return _pyscheme_tf_out(
-            frac[0],
-            frac[1],
-            exact=True
-        )
+        n, d = _ieee754_ldff(result / tmp)
+        return _pyscheme_tf_out(n, d, exact=True)
 
     for i in range(len(args[1])):
         if i == 0:
@@ -273,13 +268,8 @@ def _pyscheme_def_slash(interp: Interp, args: list) -> int | float:
 
         result /= args[1][i]
 
-    frac = _ieee754_ldff(result)
-
-    return _pyscheme_tf_out(
-        frac[0],
-        frac[1],
-        exact=True
-    )
+    n, d = _ieee754_ldff(result)
+    return _pyscheme_tf_out(n, d, exact=True)
 
 def _pyscheme_def_pred_equal(interp: Interp, args: list) -> bool:
     result = True
