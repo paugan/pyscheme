@@ -78,11 +78,8 @@ def _ieee754_lde(num: int, den: int, dmax: int = 1000000) -> (int, int):
 
     return l if lf <= rf else f
 
-FP_DMAX = 1000000
-
 def _ieee754_ldff(x: float) -> (int, int):
-    a, b = _ieee754_fte(x)
-    return _ieee754_lde(a, b, FP_DMAX)
+    return _ieee754_lde(*_ieee754_fte(x))
 
 class Output(ABC):
     def __init__(self, val: Any):
