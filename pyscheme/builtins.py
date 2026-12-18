@@ -8,7 +8,7 @@ from pyscheme.error import RuntimeError as CoreRuntimeError
 bproc = [
     'display', 'newline', '+',
     '-', '*', '/',
-    '='
+    '=', 'exact?', 'inexact?'
 ]
 
 bmacro = ['define']
@@ -148,6 +148,8 @@ def _pyscheme_def_display(interp: Interp, args: list) -> None:
 
     if type(result) == list:
         result = interp.exec(result)
+    elif type(result) == bool:
+        result = '#t' if result else '#f'
     elif type(result) == str:
         if result in bproc:
             result = '(proc: \'%s\')' % result
@@ -167,7 +169,7 @@ def _pyscheme_def_plus(interp: Interp, args: list) -> Number:
 
     for el in args[1]:
         if type(el) == list:
-            result += interp.exec(el)
+            result += interp.exec(el).val
             continue
 
         if type(el) not in [int, float]:
@@ -187,10 +189,17 @@ def _pyscheme_def_minus(interp: Interp, args: list) -> Number:
     result = 0
 
     if len(args[1]) == 1:
-        if type(-args[1][0]) == float:
-            return InexactDouble(-args[1][0])
+        tmp = args[1][0]
 
-        return ExactInteger(-args[1][0])
+        if type(tmp) == list:
+            tmp = -1 * interp.exec(tmp).val
+        elif type(tmp) not in [int, float]:
+            raise CoreRuntimeError('number expected.')
+
+        if type(-tmp) == float:
+            return InexactDouble(-tmp)
+
+        return ExactInteger(-tmp)
 
     for i in range(len(args[1])):
         if i == 0:
@@ -198,7 +207,7 @@ def _pyscheme_def_minus(interp: Interp, args: list) -> Number:
             continue
 
         if type(args[1][i]) == list:
-            result -= interp.exec(args[1][i])
+            result -= interp.exec(args[1][i]).val
             continue
 
         if type(args[1][i]) not in [int, float]:
@@ -216,7 +225,7 @@ def _pyscheme_def_star(interp: Interp, args: list) -> Number:
 
     for el in args[1]:
         if type(el) == list:
-            result *= interp.exec(el)
+            result *= interp.exec(el).val
             continue
 
         if type(el) not in [int, float]:
@@ -236,7 +245,7 @@ def _pyscheme_def_slash(interp: Interp, args: list) -> Number:
         tmp = args[1][0]
 
         if type(tmp) == list:
-            tmp = interp.exec(tmp)
+            tmp = interp.exec(tmp).val
         elif type(tmp) not in [int, float]:
             raise CoreRuntimeError('number expected.')
 
@@ -252,7 +261,7 @@ def _pyscheme_def_slash(interp: Interp, args: list) -> Number:
             continue
 
         if type(args[1][i]) == list:
-            result /= interp.exec(args[1][i])
+            result /= interp.exec(args[1][i]).val
             continue
 
         if type(args[1][i]) not in [int, float]:
@@ -283,13 +292,31 @@ def _pyscheme_def_pred_equal(interp: Interp, args: list) -> bool:
         a = args[1][i-1]
         b = args[1][i]
 
-        a = a if type(a) in [int, float] else interp.exec(a)
-        b = b if type(b) in [int, float] else interp.exec(b)
+        a = a if type(a) in [int, float] else interp.exec(a).val
+        b = b if type(b) in [int, float] else interp.exec(b).val
 
         if a != b:
             return Boolean(False)
 
     return Boolean(result)
+
+def _pyscheme_def_pred_exact(interp: Interp, args: list) -> Output:
+    if len(args[1]) != 1:
+        raise CoreRuntimeError('need an exactly 1 parameter')
+
+    if type(args[1][0]) == list:
+        return Boolean(interp.exec(args[1][0]).exact)
+
+    return Boolean(True if type(args[1][0]) == int else False)
+
+def _pyscheme_def_pred_inexact(interp: Interp, args: list) -> Output:
+    if len(args[1]) != 1:
+        raise CoreRuntimeError('need an exactly 1 parameter')
+
+    if type(args[1][0]) == list:
+        return Boolean(interp.exec(args[1][0]).exact)
+
+    return Boolean(True if type(args[1][0]) == float else False)
 
 builtins = dict([
     ('display', _pyscheme_def_display),
@@ -298,5 +325,7 @@ builtins = dict([
     ('-', _pyscheme_def_minus),
     ('*', _pyscheme_def_star),
     ('/', _pyscheme_def_slash),
-    ('=', _pyscheme_def_pred_equal)
+    ('=', _pyscheme_def_pred_equal),
+    ('exact?', _pyscheme_def_pred_exact),
+    ('inexact?', _pyscheme_def_pred_inexact)
 ])

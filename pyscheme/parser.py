@@ -25,6 +25,7 @@ from pyscheme.node import (
     APOSTROPHE as NODE_APOS,
     NUMBER_LITERAL as NODE_NUMBER_LITERAL,
     STRING_LITERAL as NODE_STRING_LITERAL,
+    BOOLEAN_LITERAL as NODE_BOOLEAN_LITERAL,
     HASH as NODE_HASH,
     CHAR_CONST as NODE_CHAR_CONST
 )
@@ -150,6 +151,8 @@ class Parser:
 
             if self._current().ntype() == NODE_STRING_LITERAL or \
                 self._current().ntype() == NODE_NUMBER_LITERAL or \
+                self._current().ntype() == NODE_BOOLEAN_LITERAL or \
+                self._current().ntype() == NODE_CHAR_CONST or \
                 self._current().ntype() == NODE_IDENT:
                 pcall.add(self._current().value())
                 self._advance()
@@ -207,6 +210,8 @@ class Parser:
 
             if self._current().ntype() == NODE_STRING_LITERAL or \
                 self._current().ntype() == NODE_NUMBER_LITERAL or \
+                self._current().ntype() == NODE_BOOLEAN_LITERAL or \
+                self._current().ntype() == NODE_CHAR_CONST or \
                 self._current().ntype() == NODE_IDENT:
                 plist.append(self._current().value())
                 self._advance()
@@ -284,6 +289,7 @@ class Parser:
 
             if self._current().ntype() == NODE_STRING_LITERAL or \
                 self._current().ntype() == NODE_NUMBER_LITERAL or \
+                self._current().ntype() == NODE_BOOLEAN_LITERAL or \
                 self._current().ntype() == NODE_IDENT or \
                 self._current().ntype() == NODE_CHAR_CONST:
                 plist.append(self._current().value())
