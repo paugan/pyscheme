@@ -100,9 +100,18 @@ class Boolean(Output):
     def __str__(self) -> str:
         return '#t' if self.val else '#f'
 
-class ExactNumber(Output):
+class Number(Output):
+    def __init__(self, val: int | float, exact: bool):
+        super().__init__(val)
+        self._exact = exact
+
+    @property
+    def exact(self) -> bool:
+        return self._exact
+
+class ExactDouble(Number):
     def __init__(self, num: int, den: int):
-        super().__init__(num / den)
+        super().__init__(num / den, True)
         self._num = num
         self._den = den
 
@@ -114,45 +123,25 @@ class ExactNumber(Output):
     def den(self) -> int:
         return self._den
 
-    def _normalize(self) -> str:
-        if self.den % self.num == 0:
-            return '%d/%d' % (1, int(self.den / self.num))
-
-        return '%d/%d' % (self.num, self.den)
-
     @override
     def __str__(self) -> str:
-        return self._normalize()
+        return '%d/%d' % (self.num, self.den)
 
-class InexactNumber(Output):
+class InexactDouble(Number):
+    def __init__(self, num: float):
+        super().__init__(num, False)
+
     @override
     def __str__(self) -> str:
         return str(self.val)
 
-def _pyscheme_tf_out(*args, **kwargs) -> Output:
-    def _check_types(elts: list, ltypes: [type]) -> bool:
-        ret = True
+class ExactInteger(Number):
+    def __init__(self, num: int):
+        super().__init__(num, True)
 
-        for el in elts:
-            ret = type(el) in ltypes
-
-            if ret == False:
-                break
-
-        return ret
-
-    if type(args[0]) == bool:
-        return Boolean(args[0])
-    elif len(args) > 0 and _check_types(args, [int, float]) == True:
-        if 'exact' in kwargs and type(kwargs['exact']) == bool:
-            if kwargs['exact']:
-                return ExactNumber(args[0], args[1])
-            else:
-                return InexactNumber(args[0])
-        else:
-            return InexactNumber(args[0])
-
-    return None
+    @override
+    def __str__(self) -> str:
+        return str(self.val)
 
 def _pyscheme_def_display(interp: Interp, args: list) -> None:
     if len(args[1]) != 1:
@@ -168,10 +157,7 @@ def _pyscheme_def_display(interp: Interp, args: list) -> None:
         elif result in bmacro:
             result = '(macro: \'%s\')' % result
 
-    fform = _pyscheme_tf_out(result)
-    fform = result if fform == None else fform
-
-    sys.stdout.write(str(fform))
+    sys.stdout.write(str(result))
 
 def _pyscheme_def_newline(interp: Interp, args: list) -> None:
     if len(args[1]) != 0:
@@ -179,7 +165,7 @@ def _pyscheme_def_newline(interp: Interp, args: list) -> None:
 
     sys.stdout.write('\n')
 
-def _pyscheme_def_plus(interp: Interp, args: list) -> int | float:
+def _pyscheme_def_plus(interp: Interp, args: list) -> Number:
     result = 0
 
     for el in args[1]:
@@ -192,16 +178,22 @@ def _pyscheme_def_plus(interp: Interp, args: list) -> int | float:
 
         result += el
 
-    return result
+    if type(result) == float:
+        return InexactDouble(result)
 
-def _pyscheme_def_minus(interp: Interp, args: list) -> int | float:
+    return ExactInteger(result)
+
+def _pyscheme_def_minus(interp: Interp, args: list) -> Number:
     if len(args[1]) == 0:
         raise CoreRuntimeError('need at least 1 parameter.')
 
     result = 0
 
     if len(args[1]) == 1:
-        return -args[1][0]
+        if type(-args[1][0]) == float:
+            return InexactDouble(-args[1][0])
+
+        return ExactInteger(-args[1][0])
 
     for i in range(len(args[1])):
         if i == 0:
@@ -217,9 +209,12 @@ def _pyscheme_def_minus(interp: Interp, args: list) -> int | float:
 
         result -= args[1][i]
 
-    return result
+    if type(result) == float:
+        return InexactDouble(result)
 
-def _pyscheme_def_star(interp: Interp, args: list) -> int | float:
+    return ExactInteger(result)
+
+def _pyscheme_def_star(interp: Interp, args: list) -> Number:
     result = 1
 
     for el in args[1]:
@@ -232,9 +227,12 @@ def _pyscheme_def_star(interp: Interp, args: list) -> int | float:
 
         result *= el
 
-    return result
+    if type(result) == float:
+        return InexactDouble(result)
 
-def _pyscheme_def_slash(interp: Interp, args: list) -> int | float:
+    return ExactInteger(result)
+
+def _pyscheme_def_slash(interp: Interp, args: list) -> Number:
     result = 1
 
     if len(args[1]) == 1:
@@ -249,7 +247,7 @@ def _pyscheme_def_slash(interp: Interp, args: list) -> int | float:
             raise CoreRuntimeError('division by zero.')
 
         n, d = _ieee754_ldff(result / tmp)
-        return _pyscheme_tf_out(n, d, exact=True)
+        return ExactDouble(n, d)
 
     for i in range(len(args[1])):
         if i == 0:
@@ -269,7 +267,7 @@ def _pyscheme_def_slash(interp: Interp, args: list) -> int | float:
         result /= args[1][i]
 
     n, d = _ieee754_ldff(result)
-    return _pyscheme_tf_out(n, d, exact=True)
+    return ExactDouble(n, d)
 
 def _pyscheme_def_pred_equal(interp: Interp, args: list) -> bool:
     result = True
@@ -292,9 +290,9 @@ def _pyscheme_def_pred_equal(interp: Interp, args: list) -> bool:
         b = b if type(b) in [int, float] else interp.exec(b)
 
         if a != b:
-            return False
+            return Boolean(False)
 
-    return result
+    return Boolean(result)
 
 builtins = dict([
     ('display', _pyscheme_def_display),
