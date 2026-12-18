@@ -1,4 +1,5 @@
 import sys
+import struct
 
 from abc import ABC
 from fractions import Fraction
@@ -12,6 +13,77 @@ bproc = [
 ]
 
 bmacro = ['define']
+
+def _gcd(a: int, b: int) -> int:
+    while b:
+        a, b = b, a % b
+
+    return a
+
+# IEEE 754 layout for double
+#
+# - sign: 1 bit
+# - biased exponent: 11 bits
+# - fraction: 52 bits
+#
+# for normal numbers, there is an implicit leading 1 bit
+# in the mantissa that is not stored. for subnormal numbers,
+# biased exponent is 0 and there is no implicit 1.
+def _ieee754_fte(val: float) -> (int, int):
+    if val == float('inf') or val == float('-inf'):
+        raise OverflowError('inf has no exact fraction')
+
+    if val == 0.0:
+        return (0, 1)
+
+    bits = struct.unpack('>Q', struct.pack('>d', val))[0]
+    sign = -1 if (bits >> 63) & 1 else 1
+    bexp = (bits >> 52) & 0x7ff
+    frac = bits & ((1 << 52) - 1)
+
+    exp = -1022 - 52 if bexp == 0 else bexp - 1023 - 52
+    mant = frac if bexp == 0 else (1 << 52) | frac
+
+    num = sign * (mant << exp) if exp >= 0 else sign * mant
+    den = 1 if exp >= 0 else 1 << (-exp)
+
+    gcd = _gcd(abs(num), den)
+
+    return (num // gcd, den // gcd)
+
+def _ieee754_lde(num: int, den: int, dmax: int = 1000000) -> (int, int):
+    if dmax < 1:
+        raise ValueError('max denominator cannot less than 1')
+
+    if den <= dmax:
+        return (num, den)
+
+    a, b, c, d = 0, 1, 1, 0
+    n, x = num, den
+
+    while True:
+        t = n // x
+        e = b + t * d
+
+        if e > dmax:
+            break
+
+        a, b, c, d = c, d, a + t * c, e
+        n, x = x, n - t * x
+
+    k = (dmax - b) // d
+    f, l = (a + k * c, b + k * d), (c, d)
+
+    lf = abs(l[0] * den - num * l[1]) * f[1]
+    rf = abs(f[0] * den - num * f[1]) * l[1]
+
+    return l if lf <= rf else f
+
+FP_DMAX = 1000000
+
+def _ieee754_ldff(x: float) -> (int, int):
+    a, b = _ieee754_fte(x)
+    return _ieee754_lde(a, b, FP_DMAX)
 
 class Output(ABC):
     def __init__(self, val: Any):
@@ -177,13 +249,15 @@ def _pyscheme_def_slash(interp: Interp, args: list) -> int | float:
         if tmp == 0:
             raise CoreRuntimeError('division by zero.')
 
-        frac = Fraction() \
+        '''frac = Fraction() \
             .from_float(result / tmp) \
-            .limit_denominator()
+            .limit_denominator()'''
+
+        frac = _ieee754_ldff(result / tmp)
 
         return _pyscheme_tf_out(
-            frac.numerator,
-            frac.denominator,
+            frac[0],
+            frac[1],
             exact=True
         )
 
@@ -204,13 +278,15 @@ def _pyscheme_def_slash(interp: Interp, args: list) -> int | float:
 
         result /= args[1][i]
 
-    frac = Fraction \
+    '''frac = Fraction \
         .from_float(result) \
-        .limit_denominator()
+        .limit_denominator()'''
+
+    frac = _ieee754_ldff(result)
 
     return _pyscheme_tf_out(
-        frac.numerator,
-        frac.denominator,
+        frac[0],
+        frac[1],
         exact=True
     )
 

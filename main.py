@@ -3,7 +3,7 @@ from pyscheme.lexer import Lexer
 from pyscheme.parser import Parser
 
 lexer = Lexer('''
-(display (+ 10 20 (+ 3 3)))
+#|(display (+ 10 20 (+ 3 3)))
 (newline)
 (display (+ 10 20 30)))
 (newline)
@@ -22,12 +22,14 @@ lexer = Lexer('''
 (display (* -10 20 30))
 (newline)
 (display (* -10 20 (* -3 -6)))
-(newline)
+(newline)|#
 (display (/ 2))
 (newline)
 (display (/ 2 3))
 (newline)
 (display (/ 2 3 4))
+(newline)
+(display (/ 3 4))
 (newline)
 (display (=))
 (newline)
