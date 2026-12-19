@@ -305,7 +305,7 @@ def _pyscheme_def_pred_exact(interp: Interp, args: list) -> Output:
         raise CoreRuntimeError('need an exactly 1 parameter')
 
     if type(args[1][0]) == list:
-        return Boolean(interp.exec(args[1][0]).exact)
+        return Boolean(interp.exec(args[1][0]).exact == True)
 
     return Boolean(True if type(args[1][0]) == int else False)
 
@@ -314,7 +314,7 @@ def _pyscheme_def_pred_inexact(interp: Interp, args: list) -> Output:
         raise CoreRuntimeError('need an exactly 1 parameter')
 
     if type(args[1][0]) == list:
-        return Boolean(interp.exec(args[1][0]).exact)
+        return Boolean(interp.exec(args[1][0]).exact == False)
 
     return Boolean(True if type(args[1][0]) == float else False)
 
