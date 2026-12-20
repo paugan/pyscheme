@@ -38,7 +38,7 @@ lexer = Lexer('''
 (display #f)
 (newline)
 (display #t)
-(newline)|#
+(newline)
 (display (exact? 10))
 (newline)
 (display (exact? 10.0))
@@ -46,7 +46,7 @@ lexer = Lexer('''
 (display (inexact? 10))
 (newline)
 (display (inexact? 10.0))
-(newline)
+(newline)|#
 ''')
 
 lexer.lex()

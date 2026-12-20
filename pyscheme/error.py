@@ -22,5 +22,8 @@ class MalformedCollectionError(BaseException):
 class MalformedBytevectorError(BaseException):
     pass
 
+class MalformedExpressionError(BaseException):
+    pass
+
 class RuntimeError(BaseException):
     pass

@@ -14,6 +14,7 @@ from pyscheme.ast import (
 
 from pyscheme.error import (
     MalformedBytevectorError,
+    MalformedExpressionError,
     MalformedCollectionError
 )
 
@@ -48,6 +49,9 @@ class Parser:
             if self._current().ntype() == NODE_OPAREN:
                 self._root.add(self._parse_macro_or_proc_call())
                 continue
+
+            if self._current().ntype() == NODE_CPAREN:
+                raise MalformedExpressionError('unexpected \')\'.')
 
             if self._current().ntype() == NODE_APOS and \
                 (self._peek() != None and self._peek().ntype() == NODE_OPAREN):
@@ -91,6 +95,9 @@ class Parser:
 
     def _advance(self) -> None:
         self._pos += 1
+
+    def _fallback(self) -> None:
+        self._pos -= 1
 
     def _parse_macro_or_proc_call(self) -> Ast | None:
         start = self._current().ntype()
@@ -159,6 +166,17 @@ class Parser:
                 continue
 
             self._advance()
+
+        if self._is_eot():
+            while self._is_eot():
+                self._fallback()
+        else:
+            self._fallback()
+
+        if self._current().ntype() != NODE_CPAREN:
+            raise MalformedExpressionError('missing closing parenthesis')
+
+        self._advance()
 
         return pcall
 
