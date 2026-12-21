@@ -2,10 +2,10 @@ from pyscheme.interp import Interp
 from pyscheme.lexer import Lexer
 from pyscheme.parser import Parser
 
-lexer = Lexer('''
-#|(display (+ 10 20 (+ 3 3)))
+lexer = Lexer("""
+(display (+ 10 20 (+ 3 3)))
 (newline)
-(display (+ 10 20 30)))
+(display (+ 10 20 30))
 (newline)
 (display (- 10))
 (newline)
@@ -46,8 +46,12 @@ lexer = Lexer('''
 (display (inexact? 10))
 (newline)
 (display (inexact? 10.0))
-(newline)|#
-''')
+(newline)
+(display (exact? (+ 2 8)))
+(newline)
+(display (exact? (+ 2 8.0)))
+(newline)
+""")
 
 lexer.lex()
 
@@ -59,8 +63,8 @@ for el in tokens:
 parser = Parser(lexer.tokens())
 parser.parse()
 
-'''ast = parser.root.listify()
-print(ast)'''
+ast = parser.root.listify()
+print(ast)
 
-interp = Interp(parser.root.listify())
+interp = Interp(ast)
 interp.run()

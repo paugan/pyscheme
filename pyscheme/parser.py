@@ -1,5 +1,10 @@
 from collections import deque
-from typing import Any, List, Optional
+
+from typing import (
+    Any,
+    Optional,
+    List as TypeList
+)
 
 from pyscheme.ast import (
     Ast,
@@ -32,9 +37,9 @@ from pyscheme.node import (
 )
 
 class Parser:
-    def __init__(self, tokens: List[Node]):
+    def __init__(self, tokens: TypeList[Node]):
         self._pos: int = 0
-        self._tokens: List[Node] = tokens
+        self._tokens: TypeList[Node] = tokens
         self._root: Ast = Root()
 
     @property
@@ -53,31 +58,13 @@ class Parser:
             if self._current().ntype() == NODE_CPAREN:
                 raise MalformedExpressionError('unexpected \')\'.')
 
-            if self._current().ntype() == NODE_APOS and \
-                (self._peek() != None and self._peek().ntype() == NODE_OPAREN):
-                self._advance()
-                self._root.add(self._parse_list())
+            if self._current().ntype() == NODE_APOS:
+                self._root.add(self._parse_quoted_datum())
                 continue
 
             if self._current().ntype() == NODE_HASH:
-                if self._peek() != None and \
-                    self._peek().ntype() == NODE_OPAREN:
-                    self._advance()
-                    self._root.add(self._parse_vector())
-                    continue
-
-                if self._peek() != None and \
-                    self._peek().ntype() == NODE_IDENT and \
-                    self._peek().value() == 'u8':
-                    self._advance()
-
-                    if self._peek() != None and \
-                        self._peek().ntype() == NODE_OPAREN:
-                        self._advance()
-                        self._root.add(self._parse_bytevector())
-                        continue
-                    else:
-                        raise MalformedBytevectorError('invalid bytevector decl syntax')
+                self._root.add(self._parse_datum())
+                continue
 
             self._advance()
 
@@ -99,8 +86,74 @@ class Parser:
     def _fallback(self) -> None:
         self._pos -= 1
 
+    def _parse_datum(self) -> Any:
+        # datum context. a quote here is data, so
+        # 'x reads as the pmcall (quote x) and becomes
+        # a ProcOrMacroCall node. recursing here is
+        # what allows '', ''', '''', ... to nest to
+        # any depth.
+        if self._is_eot():
+            raise MalformedExpressionError(
+                'unexpected end of input, expected a datum.'
+            )
+
+        ntype = self._current().ntype()
+
+        if ntype == NODE_APOS:
+            self._advance()
+
+            pcall = ProcOrMacroCall('quote')
+            pcall.add(self._parse_datum())
+            return pcall
+
+        if ntype == NODE_OPAREN:
+            return self._parse_list()
+
+        if ntype == NODE_HASH:
+            ntok = self._peek()
+
+            if ntok != None and ntok.ntype() == NODE_OPAREN:
+                self._advance()
+                return self._parse_vector()
+
+            if ntok != None and \
+                ntok.ntype() == NODE_IDENT and ntok.value() == 'u8':
+                self._advance()
+
+                if self._peek() != None and \
+                    self._peek().ntype() == NODE_OPAREN:
+                    self._advance()
+                    return self._parse_bytevector()
+                else:
+                    raise MalformedBytevectorError(
+                        'invalid bytevector decl syntax.'
+                    )
+
+            raise MalformedExpressionError('invalid # syntax.')
+
+        tlist = [
+            NODE_STRING_LITERAL, NODE_NUMBER_LITERAL,
+            NODE_BOOLEAN_LITERAL, NODE_CHAR_CONST,
+            NODE_IDENT
+        ]
+
+        if ntype in tlist:
+            value = self._current().value()
+            self._advance()
+            return value
+
+        raise MalformedExpressionError('unexpected token, expected a value.')
+
+    def _parse_quoted_datum(self) -> Any:
+        # expr context. the outermost ' is consumed here
+        # and the datum after it is the value, so '(10 20)
+        # still becomes List([10 20]), while ''''(10 20)
+        # becomes List(['quote', List(['quote', List(['quote',
+        # List([10, 20])])])]).
+        self._advance()
+        return self._parse_datum()
+
     def _parse_macro_or_proc_call(self) -> Ast | None:
-        start = self._current().ntype()
         ntok = self._peek()
 
         if ntok != None and ntok.ntype() == NODE_CPAREN:
@@ -118,6 +171,34 @@ class Parser:
         elif self._current().ntype() == NODE_OPAREN:
             pcall.value = self._parse_macro_or_proc_call()
 
+        if pcall.value == 'quote':
+            # (quote <datum>) is the longhand form of
+            # '<datum>, so parse its argument as a datum
+            # and return that datum, matching _parse_quoted_datum().
+            # this makes (quote (quote (10 20))) and ''(10 20) agree.
+            if self._is_eot() or \
+                self._current().ntype() == NODE_CPAREN:
+                raise MalformedExpressionError(
+                    'quote expects exactly one datum.'
+                )
+
+            datum = self._parse_datum()
+
+            if self._is_eot() or \
+                self._current().ntype() != NODE_CPAREN:
+                raise MalformedExpressionError(
+                    'quote expects exactly one datum.'
+                )
+
+            self._advance()
+            return datum
+
+        tlist = [
+            NODE_STRING_LITERAL, NODE_NUMBER_LITERAL,
+            NODE_BOOLEAN_LITERAL, NODE_CHAR_CONST,
+            NODE_IDENT
+        ]
+
         while True:
             if self._is_eot() or \
                 self._current().ntype() == NODE_CPAREN:
@@ -128,39 +209,15 @@ class Parser:
                 pcall.add(self._parse_macro_or_proc_call())
                 continue
 
-            if self._current().ntype() == NODE_APOS and \
-                (self._peek() != None and self._peek().ntype() == NODE_OPAREN):
-                self._advance()
-                pcall.add(self._parse_list())
+            if self._current().ntype() == NODE_APOS:
+                pcall.add(self._parse_quoted_datum())
                 continue
 
             if self._current().ntype() == NODE_HASH:
-                if self._peek() != None and \
-                    self._peek().ntype() == NODE_OPAREN:
-                    self._advance()
-                    pcall.add(self._parse_vector())
-                    continue
+                pcall.add(self._parse_datum())
+                continue
 
-                if self._peek() != None and \
-                    self._peek().ntype() == NODE_IDENT and \
-                    self._peek().value() == 'u8':
-                    self._advance()
-
-                    if self._peek() != None and \
-                        self._peek().ntype() == NODE_OPAREN:
-                        self._advance()
-                        pcall.add(self._parse_bytevector())
-                        continue
-                    else:
-                        raise MalformedBytevectorError(
-                            'invalid bytevector decl syntax'
-                        )
-
-            if self._current().ntype() == NODE_STRING_LITERAL or \
-                self._current().ntype() == NODE_NUMBER_LITERAL or \
-                self._current().ntype() == NODE_BOOLEAN_LITERAL or \
-                self._current().ntype() == NODE_CHAR_CONST or \
-                self._current().ntype() == NODE_IDENT:
+            if self._current().ntype() in tlist:
                 pcall.add(self._current().value())
                 self._advance()
                 continue
@@ -192,45 +249,33 @@ class Parser:
 
         plist = []
 
+        tlist = [
+            NODE_STRING_LITERAL, NODE_NUMBER_LITERAL,
+            NODE_BOOLEAN_LITERAL, NODE_CHAR_CONST,
+            NODE_IDENT
+        ]
+
         while True:
-            if self._is_eot() or \
-                self._current().ntype() == NODE_CPAREN:
+            if self._is_eot():
+                raise MalformedExpressionError(
+                    'missing closing parenthesis.'
+                )
+
+            if self._current().ntype() == NODE_CPAREN:
                 self._advance()
                 break
 
-            if self._current().ntype() == NODE_APOS and \
-                (self._peek() != None and self._peek().ntype() == NODE_OPAREN):
-                self._advance()
+            if self._current().ntype() == NODE_OPAREN:
                 plist.append(self._parse_list())
                 continue
 
-            if self._current().ntype() == NODE_HASH:
-                if self._peek() != None and \
-                    self._peek().ntype() == NODE_OPAREN:
-                    self._advance()
-                    plist.append(self._parse_vector())
-                    continue
+            if self._current().ntype() in [NODE_APOS, NODE_HASH]:
+                # datum context: keep the quoted or hash-prefixed
+                # datum (vector, bytevector) as data.
+                plist.append(self._parse_datum())
+                continue
 
-                if self._peek() != None and \
-                    self._peek().ntype() == NODE_IDENT and \
-                    self._peek().value() == 'u8':
-                    self._advance()
-
-                    if self._peek() != None and \
-                        self._peek().ntype() == NODE_OPAREN:
-                        self._advance()
-                        plist.append(self._parse_bytevector())
-                        continue
-                    else:
-                        raise MalformedBytevectorError(
-                            'invalid bytevector decl syntax'
-                        )
-
-            if self._current().ntype() == NODE_STRING_LITERAL or \
-                self._current().ntype() == NODE_NUMBER_LITERAL or \
-                self._current().ntype() == NODE_BOOLEAN_LITERAL or \
-                self._current().ntype() == NODE_CHAR_CONST or \
-                self._current().ntype() == NODE_IDENT:
+            if self._current().ntype() in tlist:
                 plist.append(self._current().value())
                 self._advance()
                 continue
@@ -247,7 +292,7 @@ class Parser:
             (len(plist) > 3 and _is_all_dots(plist[-2])):
             return Pair(plist)
 
-        if _is_all_dots(plist[0]) or _is_all_dots(plist[-1]):
+        if plist and (_is_all_dots(plist[0]) or _is_all_dots(plist[-1])):
             return List(plist)
 
         for el in plist:
@@ -268,7 +313,18 @@ class Parser:
 
         plist = []
 
+        tlist = [
+            NODE_STRING_LITERAL, NODE_NUMBER_LITERAL,
+            NODE_BOOLEAN_LITERAL, NODE_CHAR_CONST,
+            NODE_IDENT
+        ]
+
         while True:
+            if self._is_eot():
+                raise MalformedExpressionError(
+                    'missing closing parenthesis.'
+                )
+
             if self._current().ntype() == NODE_CPAREN:
                 self._advance()
                 break
@@ -277,39 +333,13 @@ class Parser:
                 plist.append(self._parse_list())
                 continue
 
-            if self._current().ntype() == NODE_APOS and \
-                (self._peek() != None and self._peek().ntype() == NODE_OPAREN):
-                self._advance()
-                plist.append(self._parse_list())
+            if self._current().ntype() in [NODE_APOS, NODE_HASH]:
+                # datum context: keep the quoted or hash-prefixed
+                # datum (vector, bytevector) as data.
+                plist.append(self._parse_datum())
                 continue
 
-            if self._current().ntype() == NODE_HASH:
-                if self._peek() != None and \
-                    self._peek().ntype() == NODE_OPAREN:
-                    self._advance()
-                    plist.append(self._parse_vector())
-                    continue
-
-                if self._peek() != None and \
-                    self._peek().ntype() == NODE_IDENT and \
-                    self._peek().value() == 'u8':
-                    self._advance()
-
-                    if self._peek() != None and \
-                        self._peek().ntype() == NODE_OPAREN:
-                        self._advance()
-                        plist.append(self._parse_bytevector())
-                        continue
-                    else:
-                        raise MalformedBytevectorError(
-                            'invalid bytevector decl syntax'
-                        )
-
-            if self._current().ntype() == NODE_STRING_LITERAL or \
-                self._current().ntype() == NODE_NUMBER_LITERAL or \
-                self._current().ntype() == NODE_BOOLEAN_LITERAL or \
-                self._current().ntype() == NODE_IDENT or \
-                self._current().ntype() == NODE_CHAR_CONST:
+            if self._current().ntype() in tlist:
                 plist.append(self._current().value())
                 self._advance()
                 continue
@@ -331,6 +361,11 @@ class Parser:
         plist = []
 
         while True:
+            if self._is_eot():
+                raise MalformedExpressionError(
+                    'missing closing parenthesis.'
+                )
+
             if self._current().ntype() == NODE_CPAREN:
                 self._advance()
                 break

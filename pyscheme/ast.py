@@ -55,8 +55,8 @@ class Root(Ast):
         return '(root)'
 
 class ProcOrMacroCall(Ast):
-    def __init__(self):
-        super().__init__(PROC_OR_MACRO_CALL)
+    def __init__(self, value: Any = None):
+        super().__init__(PROC_OR_MACRO_CALL, value)
 
     @override
     def listify(self) -> list:
