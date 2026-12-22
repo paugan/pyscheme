@@ -14,7 +14,9 @@ from pyscheme.ast import (
     Pair,
     List,
     Vector,
-    Bytevector
+    Bytevector,
+    Char,
+    String
 )
 
 from pyscheme.error import (
@@ -86,6 +88,15 @@ class Parser:
     def _fallback(self) -> None:
         self._pos -= 1
 
+    def _atom_value(self) -> Any:
+        if self._current().ntype() == NODE_STRING_LITERAL:
+            return String(self._current().value())
+
+        if self._current().ntype() == NODE_CHAR_CONST:
+            return Char(self._current().value())
+
+        return self._current().value()
+
     def _parse_datum(self) -> Any:
         # datum context. a quote here is data, so
         # 'x reads as the pmcall (quote x) and becomes
@@ -138,7 +149,7 @@ class Parser:
         ]
 
         if ntype in tlist:
-            value = self._current().value()
+            value = self._atom_value()
             self._advance()
             return value
 
@@ -196,7 +207,7 @@ class Parser:
             self._advance()
             pcall.add(datum)
 
-            return datum
+            return pcall
 
         tlist = [
             NODE_STRING_LITERAL, NODE_NUMBER_LITERAL,
@@ -223,7 +234,7 @@ class Parser:
                 continue
 
             if self._current().ntype() in tlist:
-                pcall.add(self._current().value())
+                pcall.add(self._atom_value())
                 self._advance()
                 continue
 
@@ -281,7 +292,7 @@ class Parser:
                 continue
 
             if self._current().ntype() in tlist:
-                plist.append(self._current().value())
+                plist.append(self._atom_value())
                 self._advance()
                 continue
 
@@ -345,7 +356,7 @@ class Parser:
                 continue
 
             if self._current().ntype() in tlist:
-                plist.append(self._current().value())
+                plist.append(self._atom_value())
                 self._advance()
                 continue
 

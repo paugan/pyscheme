@@ -4,6 +4,8 @@ import struct
 from abc import ABC
 from collections import deque
 from typing import Any, override
+
+from pyscheme.ast import (Char, String)
 from pyscheme.error import RuntimeError as CoreRuntimeError
 
 bproc = [
@@ -108,6 +110,21 @@ def _datum_to_str(val: Any) -> str:
 
     return str(val)
 
+def _number_exactness(val: Any) -> bool | None:
+    if type(val) == int:
+        return True
+
+    if type(val) == float:
+        return False
+
+    if isinstance(val, Number):
+        return val.exact
+
+    if type(val) == Datum:
+        return _number_exactness(val.val)
+
+    return None
+
 class Output(ABC):
     def __init__(self, val: Any):
         self._val = val
@@ -187,6 +204,8 @@ def _pyscheme_def_display(interp: Interp, args: list) -> None:
             result = '<proc: \'%s\'>' % result
         elif result in bmacro:
             result = '<macro: \'%s\'>' % result
+    elif type(result) in [Char, String]:
+        result = result.value
 
     sys.stdout.write(str(result))
 
@@ -224,7 +243,7 @@ def _pyscheme_def_minus(interp: Interp, args: list) -> Number:
         tmp = args[1][0]
 
         if type(tmp) == list:
-            tmp = -1 * interp.exec(tmp).val
+            tmp = interp.exec(tmp).val
         elif type(tmp) not in [int, float]:
             raise CoreRuntimeError('number expected.')
 
@@ -236,6 +255,12 @@ def _pyscheme_def_minus(interp: Interp, args: list) -> Number:
     for i in range(len(args[1])):
         if i == 0:
             result = args[1][i]
+
+            if type(result) == list:
+                result = interp.exec(result).val
+            elif type(result) not in [int, float]:
+                raise CoreRuntimeError('number expected.')
+
             continue
 
         if type(args[1][i]) == list:
@@ -271,41 +296,48 @@ def _pyscheme_def_star(interp: Interp, args: list) -> Number:
     return ExactInteger(result)
 
 def _pyscheme_def_slash(interp: Interp, args: list) -> Number:
-    result = 1
+    def _op(el: Any) -> tuple[Any, bool]:
+        if type(el) == list:
+            val = interp.exec(el)
+            exa = _number_exactness(val)
+
+            if exa == None:
+                raise CoreRuntimeError('number expected.')
+
+            return val.val, exa
+
+        if type(el) not in [int, float]:
+            return CoreRuntimeError('number expected.')
+
+        return el, type(el) == int
+
+    if len(args[1]) == 0:
+        raise CoreRuntimeError('need at least 1 parameter.')
 
     if len(args[1]) == 1:
-        tmp = args[1][0]
-
-        if type(tmp) == list:
-            tmp = interp.exec(tmp).val
-        elif type(tmp) not in [int, float]:
-            raise CoreRuntimeError('number expected.')
+        tmp, exa = _op(args[1][0])
 
         if tmp == 0:
             raise CoreRuntimeError('division by zero.')
 
-        n, d = _ieee754_ldff(result / tmp)
-        return ExactDouble(n, d)
+        result = 1 / tmp
+    else:
+        result, exa = _op(args[1][0])
 
-    for i in range(len(args[1])):
-        if i == 0:
-            result = args[1][i]
-            continue
+        for el in args[1][1:]:
+            div, ediv = _op(el)
 
-        if type(args[1][i]) == list:
-            result /= interp.exec(args[1][i]).val
-            continue
+            if div == 0:
+                raise CoreRuntimeError('division by zero.')
 
-        if type(args[1][i]) not in [int, float]:
-            raise CoreRuntimeError('number expected.')
+            exa = exa and ediv
+            result /= div
 
-        if args[1][i] == 0:
-            raise CoreRuntimeError('division by zero.')
+    if not exa:
+        return InexactDouble(result)
 
-        result /= args[1][i]
-
-    n, d = _ieee754_ldff(result)
-    return ExactDouble(n, d)
+    num, den = _ieee754_ldff(result)
+    return ExactInteger(num) if den == 1 else ExactDouble(num, den)
 
 def _pyscheme_def_pred_equal(interp: Interp, args: list) -> bool:
     result = True
@@ -336,19 +368,19 @@ def _pyscheme_def_pred_exact(interp: Interp, args: list) -> Output:
     if len(args[1]) != 1:
         raise CoreRuntimeError('need an exactly 1 parameter')
 
-    if type(args[1][0]) == list:
-        return Boolean(interp.exec(args[1][0]).exact == True)
+    arg = args[1][0]
+    arg = interp.exec(arg) if type(arg) == list else arg
 
-    return Boolean(True if type(args[1][0]) == int else False)
+    return Boolean(_number_exactness(arg) is True)
 
 def _pyscheme_def_pred_inexact(interp: Interp, args: list) -> Output:
     if len(args[1]) != 1:
         raise CoreRuntimeError('need an exactly 1 parameter')
 
-    if type(args[1][0]) == list:
-        return Boolean(interp.exec(args[1][0]).exact == False)
+    arg = args[1][0]
+    arg = interp.exec(arg) if type(arg) == list else arg
 
-    return Boolean(True if type(args[1][0]) == float else False)
+    return Boolean(_number_exactness(arg) is False)
 
 def _pyscheme_def_quote(interp: Interp, args: list) -> Datum:
     if len(args[1]) != 1:

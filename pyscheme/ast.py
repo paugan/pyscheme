@@ -8,6 +8,8 @@ PAIR = 3
 LIST = 4
 VECTOR = 5
 BYTEVECTOR = 6
+STRING = 7
+CHAR = 8
 
 class Ast(ABC):
     def __init__(self, ntype: int, value: Any = None):
@@ -36,7 +38,12 @@ class Ast(ABC):
 
     def listify(self) -> list:
         def lfunc(x: Any) -> Any:
-            if type(x) in [int, str, float, bool]:
+            plist = [
+                int, str, float,
+                bool, Char, String
+            ]
+
+            if type(x) in plist:
                 return x
 
             return x.listify() if isinstance(x, Ast) else None
@@ -61,8 +68,16 @@ class ProcOrMacroCall(Ast):
     @override
     def listify(self) -> list:
         def lfunc(x: Any) -> Any:
-            if type(x) in [str, int, float, bool]:
+            plist = [
+                str, int, float,
+                bool, Char, String
+            ]
+
+            if type(x) in plist:
                 return x
+
+            if type(x) in [Char, String]:
+                return x.value
 
             return x.listify() if isinstance(x, Ast) else None
 
@@ -71,6 +86,30 @@ class ProcOrMacroCall(Ast):
     @override
     def __str__(self) -> str:
         return '(proc-call)'
+
+class Char(Ast):
+    def __init__(self, value: str):
+        super().__init__(CHAR, value)
+
+    @override
+    def listify(self) -> list:
+        pass
+
+    @override
+    def __str__(self) -> str:
+        return '(char)'
+
+class String(Ast):
+    def __init__(self, value: str):
+        super().__init__(STRING, value)
+
+    @override
+    def listify(self) -> list:
+        pass
+
+    @override
+    def __str__(self) -> str:
+        return '(string)'
 
 class Collection(Ast):
     @override

@@ -1,72 +1,29 @@
+import contextlib
+import io
+
+from typing import Optional
 from pyscheme.interp import Interp
 from pyscheme.lexer import Lexer
 from pyscheme.parser import Parser
 
-lexer = Lexer("""
-(display (+ 10 20 (+ 3 3)))
-(newline)
-(display (+ 10 20 30))
-(newline)
-(display (- 10))
-(newline)
-(display (- 10 5))
-(newline)
-(display (+ 7))
-(newline)
-(display (*))
-(newline)
-(display (* 10 20 30))
-(newline)
-(display (* -10))
-(newline)
-(display (* -10 20 30))
-(newline)
-(display (* -10 20 (* -3 -6)))
-(newline)
-(display (/ 2))
-(newline)
-(display (/ 2 3))
-(newline)
-(display (/ 2 3 4))
-(newline)
-(display (/ 3 4))
-(newline)
-(display (=))
-(newline)
-(display (= 10 10 10))
-(newline)
-(display #f)
-(newline)
-(display #t)
-(newline)
-(display (exact? 10))
-(newline)
-(display (exact? 10.0))
-(newline)
-(display (inexact? 10))
-(newline)
-(display (inexact? 10.0))
-(newline)
-(display (exact? (+ 2 8)))
-(newline)
-(display (exact? (+ 2 8.0)))
-(newline)
-#||#
-(display '(10 20))
-(newline)
-(display ''(10 20))
-(newline)
-(display '''(10 20))
-(newline)
-(display (quote (quote (10 20))))
-(newline)
-(display '(quote (10 20)))
-(newline)
-(display '''(10 '(20 30)))
-(newline)
-""")
+def llog(ast: list) -> Optional[str]:
+    buf = io.StringIO()
 
-lexer.lex()
+    with contextlib.redirect_stdout(buf):
+        try:
+            interp = Interp(ast)
+            interp.run()
+        except BaseException as e:
+            print('Exception (%s -> %s)' % (type(e).__name__, e.__str__()))
+
+        out = buf.getvalue()
+        buf.close()
+
+    return out
+
+with open('examples/raw1.scm', 'r') as f:
+    lexer = Lexer(f.read())
+    lexer.lex()
 
 '''tokens = list(map(lambda x: [str(x), x.value()], lexer.tokens()))
 
@@ -79,5 +36,5 @@ parser.parse()
 ast = parser.root.listify()
 print(ast)
 
-interp = Interp(ast)
-interp.run()
+import sys
+sys.stdout.write(llog(ast))
