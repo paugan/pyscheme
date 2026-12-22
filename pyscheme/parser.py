@@ -151,7 +151,10 @@ class Parser:
         # becomes List(['quote', List(['quote', List(['quote',
         # List([10, 20])])])]).
         self._advance()
-        return self._parse_datum()
+
+        pcall = ProcOrMacroCall('quote')
+        pcall.add(self._parse_datum())
+        return pcall
 
     def _parse_macro_or_proc_call(self) -> Ast | None:
         ntok = self._peek()
@@ -191,6 +194,8 @@ class Parser:
                 )
 
             self._advance()
+            pcall.add(datum)
+
             return datum
 
         tlist = [

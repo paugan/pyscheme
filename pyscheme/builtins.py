@@ -2,6 +2,7 @@ import sys
 import struct
 
 from abc import ABC
+from collections import deque
 from typing import Any, override
 from pyscheme.error import RuntimeError as CoreRuntimeError
 
@@ -11,7 +12,7 @@ bproc = [
     '=', 'exact?', 'inexact?'
 ]
 
-bmacro = ['define']
+bmacro = ['define', 'quote']
 
 # IEEE 754 layout for double
 #
@@ -81,6 +82,32 @@ def _ieee754_lde(num: int, den: int, dmax: int = 1000000) -> (int, int):
 def _ieee754_ldff(x: float) -> (int, int):
     return _ieee754_lde(*_ieee754_fte(x))
 
+def _is_collection(val: Any) -> bool:
+    return type(val) == list and len(val) == 2 and \
+        val[0] in ['list', 'pair', 'vector', 'bytevector'] and \
+        type(val[1]) == deque
+
+def _datum_to_str(val: Any) -> str:
+    if type(val) == bool:
+        return '#t' if val else '#f'
+
+    if _is_collection(val):
+        sl = ' '.join(_datum_to_str(el) for el in val[1])
+
+        if val[0] in ['list', 'pair']:
+            return '(%s)' % sl
+        elif val[0] == 'vector':
+            return '#(%s)' % sl
+        elif val[0] == 'bytevector':
+            return '#u8(%s)' % sl
+
+    if type(val) == list and len(val) == 2 and \
+        val[0] == 'quote' and type(val[1]) == list and \
+        len(val[1]) == 1:
+        return '(quote %s)' % _datum_to_str(val[1][0])
+
+    return str(val)
+
 class Output(ABC):
     def __init__(self, val: Any):
         self._val = val
@@ -140,6 +167,11 @@ class ExactInteger(Number):
     def __str__(self) -> str:
         return str(self.val)
 
+class Datum(Output):
+    @override
+    def __str__(self) -> str:
+        return _datum_to_str(self.val)
+
 def _pyscheme_def_display(interp: Interp, args: list) -> None:
     if len(args[1]) != 1:
         raise CoreRuntimeError('\'display\' requires at exactly 1 parameter.')
@@ -147,14 +179,14 @@ def _pyscheme_def_display(interp: Interp, args: list) -> None:
     result = args[1][0]
 
     if type(result) == list:
-        result = interp.exec(result)
+        result = Datum(result) if _is_collection(result) else interp.exec(result)
     elif type(result) == bool:
         result = '#t' if result else '#f'
     elif type(result) == str:
         if result in bproc:
-            result = '(proc: \'%s\')' % result
+            result = '<proc: \'%s\'>' % result
         elif result in bmacro:
-            result = '(macro: \'%s\')' % result
+            result = '<macro: \'%s\'>' % result
 
     sys.stdout.write(str(result))
 
@@ -318,6 +350,12 @@ def _pyscheme_def_pred_inexact(interp: Interp, args: list) -> Output:
 
     return Boolean(True if type(args[1][0]) == float else False)
 
+def _pyscheme_def_quote(interp: Interp, args: list) -> Datum:
+    if len(args[1]) != 1:
+        raise CoreRuntimeError('\'quote\' requires exactly 1 parameter.')
+
+    return Datum(args[1][0])
+
 builtins = dict([
     ('display', _pyscheme_def_display),
     ('newline', _pyscheme_def_newline),
@@ -327,5 +365,6 @@ builtins = dict([
     ('/', _pyscheme_def_slash),
     ('=', _pyscheme_def_pred_equal),
     ('exact?', _pyscheme_def_pred_exact),
-    ('inexact?', _pyscheme_def_pred_inexact)
+    ('inexact?', _pyscheme_def_pred_inexact),
+    ('quote', _pyscheme_def_quote)
 ])

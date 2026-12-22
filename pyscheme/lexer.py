@@ -11,7 +11,7 @@ from pyscheme.error import (
 )
 
 from pyscheme.node import (
-	Node,
+    Node,
     OpenParenthesis,
     CloseParenthesis,
     Identifier,
@@ -362,7 +362,7 @@ class Lexer:
         if self._current() == '|' and self._peek() == '#':
             self._advance()
             self._advance()
-            self._tokens.append(BlockComment())
+            self._tokens.append(BlockComment(''))
             return None
 
         buf, end = '', ''
