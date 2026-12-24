@@ -5,6 +5,7 @@ from pyscheme.builtins import builtins
 from pyscheme.decorator import lru_cache
 from pyscheme.error import RuntimeError as CoreRuntimeError
 
+__all__ = ['Interp']
 __impure__ = ['display', 'newline', 'define', 'set!']
 
 def _is_ident_pure(elts: Any) -> bool:

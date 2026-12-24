@@ -9,6 +9,8 @@ from pyscheme.ast import (Char, String)
 from pyscheme.decorator import lru_cache
 from pyscheme.error import RuntimeError as CoreRuntimeError
 
+__all__ = ['builtins']
+
 bproc = [
     'display', 'newline', '+',
     '-', '*', '/',

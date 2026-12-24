@@ -33,3 +33,33 @@
 (display "case 9: ")
 (display (exact? (+ (/ 1 2) (/ 1 2))))
 (newline)
+
+(display "case 10: ")
+(display (+ (/ 1 2) (/ 1 2)))
+(newline)
+
+(display "case 11: ")
+(display (+ (/ 1 2) (/ 1 3)))
+(newline)
+
+(display "case 12: ")
+(display (- (/ 1 2)))
+(newline)
+
+(display "case 13: ")
+(display (- (/ 3 2) (/ 1 2)))
+(newline)
+
+(display "case 14: ")
+(display (* (/ 1 2) 2))
+(newline)
+
+(display "case 15: ")
+(display (+ (/ 1 2) 0.5))
+(newline)
+
+(display "case 16: ")
+(display (exact? (+ (/ 1 2) 0.5)))
+(newline)
+
+(display 1/2)

@@ -1,6 +1,13 @@
 from abc import ABC
 from collections import deque
-from typing import List, override
+from typing import Any, List, override
+
+__all__ = [
+    'Ast', 'Root', 'ProcOrMacroCall',
+    'Char', 'String', 'Collection',
+    'Pair', 'List', 'Vector',
+    'Bytevector'
+]
 
 ROOT = 1
 PROC_OR_MACRO_CALL = 2
