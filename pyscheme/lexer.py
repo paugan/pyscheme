@@ -1,5 +1,8 @@
+import re
 import string
 from typing import List
+
+from pyscheme.builtins import Frac
 
 from pyscheme.error import (
     MalformedFloatingPointError,
@@ -7,7 +10,8 @@ from pyscheme.error import (
     UnterminatedPipeScopedIdentifier,
     MalformedHexadecimalEscape,
     UnterminatedBlockCommentError,
-    InvalidCharacterConstantError
+    InvalidCharacterConstantError,
+    MalformedExactNumberError
 )
 
 from pyscheme.node import (
@@ -87,7 +91,7 @@ class Lexer:
                     self._match_block_comment()
                     continue
 
-                if self._peek() == 't' or self._peek() == 'f':
+                if (self._peek() == 't' or self._peek() == 'f'):
                     self._advance()
                     self._match_boolean_literal()
                     continue
@@ -159,6 +163,12 @@ class Lexer:
 
         return self._buf[self._pos + depth]
 
+    def _peek_range(self, length: int = 1) -> str | None:
+        if self._pos + length >= len(self._buf):
+            return None
+
+        return self._buf[self._pos:self._pos + length]
+
     def _is_digit(self) -> bool:
         return self._current() in string.digits
 
@@ -173,8 +183,8 @@ class Lexer:
             '!$%&*+-./:<=>?@^_~'
         ])
 
-    def _advance(self) -> None:
-        self._pos += 1
+    def _advance(self, by: int = 1) -> None:
+        self._pos += by
 
     def _match_open_parenthesis(self) -> None:
         self._tokens.append(OpenParenthesis())
@@ -230,24 +240,37 @@ class Lexer:
             buf = self._current()
 
         cdot = 0 if self._is_digit() else 1
+        csla = 0
 
         self._advance()
 
         while True:
             if self._is_eof() or \
-                (not self._is_digit() and self._current() != '.'):
+                (not self._is_digit() and self._current() not in ['.', '/']):
                 break
 
             if self._current() == '.':
                 cdot += 1
 
+            if self._current() == '/':
+                csla += 1
+
             buf += self._current()
             self._advance()
 
         if cdot > 1:
-            raise MalformedFloatingPointError('malformed floating-point number')
+            raise MalformedFloatingPointError('malformed floating-point number.')
 
-        num = int(buf) if '.' not in buf else float(buf)
+        if csla > 1:
+            raise MalformedExactNumberError('malformed exact number error.')
+
+        if csla == 1 and not bool(re.fullmatch(r'^\d+/\d+$', buf)):
+            raise MalformedExactNumberError('malformed exact number error.')
+
+        if csla == 1:
+            num = Frac(*list(map(lambda x: int(x), buf.split('/'))))
+        else:
+            num = int(buf) if '.' not in buf else float(buf)
 
         self._tokens.append(NumberLiteral(num if not neg else -num))
 
@@ -418,8 +441,15 @@ class Lexer:
         self._advance()
 
     def _match_boolean_literal(self) -> None:
-        self._tokens.append(BooleanLiteral(True if self._current() == 't' else False))
-        self._advance()
+        if self._peek_range(4) == 'true':
+            val, res = 4, True
+        elif self._peek_range(5) == 'false':
+            val, res = 5, False
+        elif self._current() in ['t', 'f']:
+            val, res = 1, True if self._current() == 't' else False
+
+        self._tokens.append(BooleanLiteral(res))
+        self._advance(val)
 
     def _match_character_constant(self) -> None:
         preserved = [

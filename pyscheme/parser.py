@@ -216,8 +216,10 @@ class Parser:
         ]
 
         while True:
-            if self._is_eot() or \
-                self._current().ntype() == NODE_CPAREN:
+            if self._is_eot():
+                raise MalformedExpressionError('missing closing parenthesis.')
+
+            if self._current().ntype() == NODE_CPAREN:
                 self._advance()
                 break
 
@@ -239,15 +241,6 @@ class Parser:
                 continue
 
             self._advance()
-
-        if self._is_eot():
-            while self._is_eot():
-                self._fallback()
-        else:
-            self._fallback()
-
-        if self._current().ntype() != NODE_CPAREN:
-            raise MalformedExpressionError('missing closing parenthesis')
 
         self._advance()
 

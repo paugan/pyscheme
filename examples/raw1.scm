@@ -62,4 +62,16 @@
 (display (exact? (+ (/ 1 2) 0.5)))
 (newline)
 
+(display "case 17: ")
+(display #true)
+(newline)
+
+(display "case 18: ")
+(display #false)
+(newline)
+
+(display "case 19: ")
 (display 1/2)
+(newline)
+
+;(display (+ 1 2)

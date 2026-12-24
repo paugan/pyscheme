@@ -356,6 +356,8 @@ def _pyscheme_def_display(interp: Interp, args: list) -> None:
             result = '<macro: \'%s\'>' % result
     elif type(result) in [Char, String]:
         result = result.value
+    elif type(result) == Frac:
+        result = ExactDouble(result.num, result.den)
 
     sys.stdout.write(str(result))
 

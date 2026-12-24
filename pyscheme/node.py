@@ -69,7 +69,7 @@ class StringLiteral(Node):
         return '(string literal)'
 
 class NumberLiteral(Node):
-    def __init__(self, value: str):
+    def __init__(self, value: Any):
         super().__init__(NUMBER_LITERAL, value)
 
     @override

@@ -45,15 +45,10 @@ class Ast(ABC):
 
     def listify(self) -> list:
         def lfunc(x: Any) -> Any:
-            plist = [
-                int, str, float,
-                bool, Char, String
-            ]
+            if type(x) in [Char, String]:
+                return x.value
 
-            if type(x) in plist:
-                return x
-
-            return x.listify() if isinstance(x, Ast) else None
+            return x.listify() if isinstance(x, Ast) else x
 
         return list(map(lambda x: lfunc(x), self.childs))
 
@@ -75,18 +70,10 @@ class ProcOrMacroCall(Ast):
     @override
     def listify(self) -> list:
         def lfunc(x: Any) -> Any:
-            plist = [
-                str, int, float,
-                bool, Char, String
-            ]
-
-            if type(x) in plist:
-                return x
-
             if type(x) in [Char, String]:
                 return x.value
 
-            return x.listify() if isinstance(x, Ast) else None
+            return x.listify() if isinstance(x, Ast) else x
 
         return [lfunc(self.value), super().listify()]
 
@@ -122,10 +109,10 @@ class Collection(Ast):
     @override
     def listify(self) -> deque:
         def lfunc(x: Any) -> Any:
-            if type(x) in [str, int, float, bool]:
-                return x
+            if type(x) in [Char, String]:
+                return x.value
 
-            return x.listify() if isinstance(x, Ast) else None
+            return x.listify() if isinstance(x, Ast) else x
 
         if self.ntype == LIST:
             tbuf = 'list'

@@ -27,3 +27,6 @@ class MalformedExpressionError(BaseException):
 
 class RuntimeError(BaseException):
     pass
+
+class MalformedExactNumberError(BaseException):
+    pass
