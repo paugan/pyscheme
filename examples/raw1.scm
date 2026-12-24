@@ -29,3 +29,7 @@
 (display "case 8: ")
 (display (/ 4 2))
 (newline)
+
+(display "case 9: ")
+(display (exact? (+ (/ 1 2) (/ 1 2))))
+(newline)

@@ -1,5 +1,6 @@
 import contextlib
 import io
+import sys
 
 from typing import Optional
 from pyscheme.interp import Interp
@@ -36,5 +37,4 @@ parser.parse()
 ast = parser.root.listify()
 print(ast)
 
-import sys
 sys.stdout.write(llog(ast))

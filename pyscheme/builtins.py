@@ -6,6 +6,7 @@ from collections import deque
 from typing import Any, override
 
 from pyscheme.ast import (Char, String)
+from pyscheme.decorator import lru_cache
 from pyscheme.error import RuntimeError as CoreRuntimeError
 
 bproc = [
@@ -16,6 +17,11 @@ bproc = [
 
 bmacro = ['define', 'quote']
 
+def _gcd(a: int, b: int) -> int:
+    while b:
+        a, b = b, a % b
+    return a
+
 # IEEE 754 layout for double
 #
 # - sign: 1 bit
@@ -25,13 +31,8 @@ bmacro = ['define', 'quote']
 # for normal numbers, there is an implicit leading 1 bit
 # in the mantissa that is not stored. for subnormal numbers,
 # biased exponent is 0 and there is no implicit 1.
+@lru_cache(maxsize=1 << 12, typed=True)
 def _ieee754_fte(val: float) -> (int, int):
-    def _gcd(a: int, b: int) -> int:
-        while b:
-            a, b = b, a % b
-
-        return a
-
     if val == float('inf') or val == float('-inf'):
         raise OverflowError('inf has no exact fraction')
 
@@ -53,6 +54,7 @@ def _ieee754_fte(val: float) -> (int, int):
 
     return (num // gcd, den // gcd)
 
+@lru_cache(maxsize=1 << 12, typed=True)
 def _ieee754_lde(num: int, den: int, dmax: int = 1000000) -> (int, int):
     if dmax < 1:
         raise ValueError('max denominator cannot less than 1')
@@ -83,6 +85,116 @@ def _ieee754_lde(num: int, den: int, dmax: int = 1000000) -> (int, int):
 
 def _ieee754_ldff(x: float) -> (int, int):
     return _ieee754_lde(*_ieee754_fte(x))
+
+# this class are just wrapper for every
+# _ieee754_* function that we've implemented
+# above. these are similar to fractions.Fraction
+# python builtin class with essential functionality.
+class Frac:
+    def __init__(self, num: int = 0, den: int = 1):
+        self._init(num, den)
+
+    def _init(self, num: int, den: int) -> None:
+        if den == 0:
+            raise ZeroDivisionError('fraction with zero denominator.')
+
+        if den < 0:
+            num, den = -num, -den
+
+        gcd = _gcd(abs(num), den)
+
+        self._num: int = num // gcd
+        self._den: int = den // gcd
+
+    @staticmethod
+    def from_float(val: float) -> Frac:
+        return Frac(*_ieee754_fte(val))
+
+    @property
+    def num(self) -> int:
+        return self._num
+
+    @property
+    def den(self) -> int:
+        return self._den
+
+    def limit(self) -> Frac:
+        return Frac(*_ieee754_lde(self.num, self.den))
+
+    def __str__(self) -> str:
+        return '(%d, %d)' % (self.num, self.den)
+
+    def __repr__(self) -> str:
+        return 'Frac(%d, %d)' % (self.num, self.den)
+
+    def __float__(self) -> str:
+        return self.num / self.den
+
+    def __neg__(self) -> Frac:
+        return Frac(-self.num, self.den)
+
+    def __add__(self, val: Any) -> Any:
+        if isinstance(val, Frac):
+            return Frac(
+                self.num * val.den + val.num * self.den,
+                self.den * val.den
+            )
+
+        if type(val) == int:
+            return Frac(self.num + val * self.den, self.den)
+
+        if type(val) == float:
+            return float(self) + val
+
+        return None
+
+    def __radd__(self, val: Any) -> Any:
+        return self.__add__(val)
+
+    def __sub__(self, val: Any) -> Any:
+        if isinstance(val, Frac):
+            return Frac(
+                self.num * val.den - val.num * self.den,
+                self.den * val.den
+            )
+
+        if type(val) == int:
+            return Frac(self.num - val * self.den, self.den)
+
+        if type(val) == float:
+            return float(self) - val
+
+        return None
+
+    def __rsub__(self, val: Any) -> Any:
+        if type(val) == int:
+            return Frac(val * self.den - self.num, self.den)
+
+        if type(val) == float:
+            return val - float(self)
+
+        return None
+
+    def __mul__(self, val: Any) -> Any:
+        if isinstance(val, Frac):
+            return Frac(self.num * val.num, self.den * val.den)
+
+        if type(val) == int:
+            return Frac(self.num * val, self.den)
+
+        if type(val) == float:
+            return float(self) * val
+
+        return None
+
+    def __rmul__(self, val: Any) -> Any:
+        return self.__mul__(val)
+
+    def __hash__(self) -> int:
+        return id(self)
+
+    def __eq__(self, val: Any) -> bool:
+        return self.__hash__() == val.__hash__()
 
 def _is_collection(val: Any) -> bool:
     return type(val) == list and len(val) == 2 and \
@@ -133,8 +245,17 @@ class Output(ABC):
     def val(self) -> Any:
         return self._val
 
+    @override
     def __str__(self) -> str:
         pass
+
+    @override
+    def __hash__(self) -> int:
+        return id(self)
+
+    @override
+    def __eq__(self, val: Any) -> bool:
+        return self.__hash__() == val.__hash__()
 
 class Boolean(Output):
     @override
@@ -189,6 +310,33 @@ class Datum(Output):
     def __str__(self) -> str:
         return _datum_to_str(self.val)
 
+def _arith_op(interp: Interp, el: Any) -> (Any, bool):
+    if type(el) == list:
+        val = interp.exec(el)
+        exa = _number_exactness(val)
+
+        if exa == None:
+            raise CoreRuntimeError('number expected.')
+
+        if type(val) == ExactDouble:
+            return Frac(val.num, val.den), True
+
+        return Frac(val.val) if exa else float(val.val), exa
+
+    if type(el) not in [int, float]:
+        raise CoreRuntimeError('number expected.')
+
+    return Frac(el) if type(el) == int else el, type(el) == int
+
+def _arith_res(val: Any, exa: bool) -> Number:
+    if not exa:
+        return InexactDouble(float(val))
+
+    if type(val) == Frac:
+        return ExactInteger(val.num) if val.den == 1 else ExactDouble(val.num, val.den)
+
+    return ExactInteger(val)
+
 def _pyscheme_def_display(interp: Interp, args: list) -> None:
     if len(args[1]) != 1:
         raise CoreRuntimeError('\'display\' requires at exactly 1 parameter.')
@@ -216,84 +364,43 @@ def _pyscheme_def_newline(interp: Interp, args: list) -> None:
     sys.stdout.write('\n')
 
 def _pyscheme_def_plus(interp: Interp, args: list) -> Number:
-    result = 0
+    res = Frac(0)
+    exa = True
 
     for el in args[1]:
-        if type(el) == list:
-            result += interp.exec(el).val
-            continue
+        val, ev = _arith_op(interp, el)
+        exa = exa and ev
+        res += val
 
-        if type(el) not in [int, float]:
-            raise CoreRuntimeError('number expected.')
-
-        result += el
-
-    if type(result) == float:
-        return InexactDouble(result)
-
-    return ExactInteger(result)
+    return _arith_res(res, exa)
 
 def _pyscheme_def_minus(interp: Interp, args: list) -> Number:
     if len(args[1]) == 0:
         raise CoreRuntimeError('need at least 1 parameter.')
 
-    result = 0
-
     if len(args[1]) == 1:
-        tmp = args[1][0]
+        tmp, exa = _arith_op(interp, args[1][0])
+        return _arith_res(-tmp, exa)
 
-        if type(tmp) == list:
-            tmp = interp.exec(tmp).val
-        elif type(tmp) not in [int, float]:
-            raise CoreRuntimeError('number expected.')
+    res, exa = _arith_op(interp, args[1][0])
 
-        if type(-tmp) == float:
-            return InexactDouble(-tmp)
+    for el in args[1][1:]:
+        val, ev = _arith_op(interp, el)
+        exa = exa and ev
+        res -= val
 
-        return ExactInteger(-tmp)
-
-    for i in range(len(args[1])):
-        if i == 0:
-            result = args[1][i]
-
-            if type(result) == list:
-                result = interp.exec(result).val
-            elif type(result) not in [int, float]:
-                raise CoreRuntimeError('number expected.')
-
-            continue
-
-        if type(args[1][i]) == list:
-            result -= interp.exec(args[1][i]).val
-            continue
-
-        if type(args[1][i]) not in [int, float]:
-            raise CoreRuntimeError('number expected.')
-
-        result -= args[1][i]
-
-    if type(result) == float:
-        return InexactDouble(result)
-
-    return ExactInteger(result)
+    return _arith_res(res, exa)
 
 def _pyscheme_def_star(interp: Interp, args: list) -> Number:
-    result = 1
+    res = Frac(1)
+    exa = True
 
     for el in args[1]:
-        if type(el) == list:
-            result *= interp.exec(el).val
-            continue
+        val, ev = _arith_op(interp, el)
+        exa = exa and ev
+        res *= val
 
-        if type(el) not in [int, float]:
-            raise CoreRuntimeError('number expected.')
-
-        result *= el
-
-    if type(result) == float:
-        return InexactDouble(result)
-
-    return ExactInteger(result)
+    return _arith_res(res, exa)
 
 def _pyscheme_def_slash(interp: Interp, args: list) -> Number:
     def _op(el: Any) -> tuple[Any, bool]:
